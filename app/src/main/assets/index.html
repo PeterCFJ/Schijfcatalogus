@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Schijfcatalogus</title>
+<style>
+:root{color-scheme:light dark;--bg:#f3f5f8;--kaart:#fff;--ink:#16202b;--zacht:#5c6b7a;--lijn:#e2e7ee;--blauw:#1f4e78;
+--blauw2:#e3edf7;--blauwtekst:#1f4e78;--onbekend:#fff0e6;--oranje:#e8590c;--groen:#2f9e44;--rood:#c92a2a}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1722;--kaart:#18222f;--ink:#e8edf3;--zacht:#9aa8b6;--lijn:#263241;
+--blauw2:#1e3550;--blauwtekst:#cfe0f2;--onbekend:#3a2516;--groen:#51cf66;--rood:#ff6b6b}}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,Roboto,sans-serif;overflow-x:clip}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+header{background:var(--blauw);color:#fff;padding:14px 16px 64px;display:flex;align-items:center;gap:10px}
+header h1{font-size:21px;margin:0;flex:1;font-weight:650}
+header small{display:block;font-size:13px;opacity:.8;font-weight:400}
+.ikoonknop{background:none;border:0;color:inherit;width:44px;height:44px;border-radius:22px;display:grid;place-items:center}
+.ikoonknop:active{background:rgba(255,255,255,.15)}
+.scan{margin:-52px 12px 0;background:var(--kaart);border-radius:16px;padding:14px;box-shadow:0 2px 10px rgba(0,0,0,.12)}
+#scanknop{width:100%;height:64px;border:0;border-radius:12px;background:var(--oranje);color:#fff;font-size:19px;font-weight:650;display:flex;align-items:center;justify-content:center;gap:10px}
+#scanknop:active{filter:brightness(.92)}
+.rij{display:flex;gap:8px;align-items:center;margin-top:10px}
+input,select,textarea{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--lijn);border-radius:10px;padding:10px 12px;width:100%}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--blauw);outline-offset:0}
+.klein{flex:none;width:auto}
+label.schakel{display:flex;align-items:center;gap:8px;font-size:15px;white-space:nowrap;flex:none;min-height:44px}
+label.schakel input{width:22px;height:22px;padding:0;flex:none;accent-color:var(--oranje)}
+.knop{border:0;border-radius:10px;padding:0 16px;height:44px;font:inherit;font-weight:600;background:var(--blauw);color:#fff;flex:none}
+.knop.licht{background:var(--blauw2);color:var(--blauwtekst)}
+.knop.rood{background:var(--rood)}
+#melding{margin-top:10px;font-size:14px;color:var(--zacht);min-height:20px}
+#melding.goed{color:var(--groen)}#melding.fout{color:var(--rood)}
+.zoek{padding:14px 12px 6px;display:flex;gap:8px}
+.chips{display:flex;gap:6px;overflow-x:auto;padding:4px 12px 8px;scrollbar-width:none}
+.chip{flex:none;border:1px solid var(--lijn);background:var(--kaart);color:var(--ink);border-radius:16px;padding:6px 12px;font-size:14px}
+.chip.aan{background:var(--blauw);border-color:var(--blauw);color:#fff}
+ul{list-style:none;margin:0;padding:0 12px 90px}
+li{background:var(--kaart);border-radius:12px;margin-bottom:8px;padding:12px 14px;display:grid;grid-template-columns:auto 1fr auto;gap:2px 12px;align-items:center}
+li:active{background:var(--blauw2)}
+.nr{grid-row:span 2;font:600 13px ui-monospace,monospace;color:var(--zacht);width:38px}
+.titel{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sub{font-size:14px;color:var(--zacht);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tag{grid-row:span 2;font-size:12px;border-radius:10px;padding:3px 8px;background:var(--blauw2);color:var(--blauwtekst);white-space:nowrap}
+.tag.Onbekend{background:var(--onbekend);color:var(--oranje)}
+.tag.zoeken{background:transparent;color:var(--zacht)}
+.leeg{text-align:center;color:var(--zacht);padding:40px 20px}
+dialog{border:0;border-radius:18px 18px 0 0;padding:0;width:100%;max-width:640px;margin:auto auto 0;max-height:92vh;background:var(--kaart);color:var(--ink)}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+.blad{padding:16px;display:grid;gap:10px}
+.blad h2{margin:0;font-size:19px}
+.veld{display:grid;gap:4px;font-size:14px;color:var(--zacht)}
+.twee{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.info{font-size:13px;color:var(--zacht)}
+ol{margin:0;padding-left:24px;font-size:14px}ol span{color:var(--zacht);margin-left:6px}
+.knoppen{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;padding-top:4px}
+.menu button{width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--lijn);padding:14px 4px;font:inherit;color:var(--ink)}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(120px);background:#222c38;color:#fff;padding:12px 18px;border-radius:12px;font-size:15px;transition:transform .25s;max-width:90vw;z-index:9}
+#toast.zicht{transform:translateX(-50%) translateY(0)}
+</style>
+</head>
+<body>
+<header>
+  <h1>Schijfcatalogus<small id="teller">0 schijven</small></h1>
+  <button class="ikoonknop" id="menuknop" aria-label="Menu">
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>
+  </button>
+</header>
+
+<section class="scan">
+  <button id="scanknop">
+    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7V4h3M21 7V4h-3M3 17v3h3M21 17v3h-3"/><path d="M7 8v8M10 8v8M13 8v8M15.5 8v8M18 8v8" stroke-width="1.5"/></svg>
+    Scan barcode
+  </button>
+  <div class="rij">
+    <label class="schakel"><input type="checkbox" id="doorlopend" checked> Doorlopend</label>
+    <input id="locatie" placeholder="Locatie / doos" autocomplete="off">
+  </div>
+  <div class="rij">
+    <input id="handmatig" inputmode="numeric" placeholder="Of typ de barcode" autocomplete="off">
+    <button class="knop licht" id="handknop">Toevoegen</button>
+  </div>
+  <div id="melding">Tik op Scan barcode en richt de camera op de streepjescode van het hoesje.</div>
+</section>
+
+<div class="zoek"><input id="zoek" type="search" placeholder="Zoeken op titel, artiest, track, barcode…" autocomplete="off"></div>
+<div class="chips" id="chips"></div>
+<ul id="lijst"></ul>
+
+<dialog id="detail"><form class="blad" id="detailform" method="dialog"></form></dialog>
+<dialog id="menu"><div class="blad menu">
+  <h2>Menu</h2>
+  <button data-actie="csv">Exporteren naar Excel (CSV)</button>
+  <button data-actie="json">Exporteren voor de PC / back-up (JSON)</button>
+  <button data-actie="import">Importeren uit back-up (JSON)</button>
+  <button data-actie="opnieuw">Onbekende schijven opnieuw opzoeken</button>
+  <button data-actie="wissen" style="color:var(--rood)">Hele catalogus wissen</button>
+  <div class="knoppen"><button class="knop licht" data-actie="sluit">Sluiten</button></div>
+</div></dialog>
+<div id="toast"></div>
+
+<script>
+{
+const SLEUTEL = "schijfcatalogus.v1";
+const SOORTEN = ["CD","DVD","Blu-ray","SACD","Vinyl","Overig","Onbekend"];
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const app = window.Android || null;
+
+// ---------- opslag
+let data = {volgende: 1, items: []};
+try { const t = localStorage.getItem(SLEUTEL); if (t) data = JSON.parse(t); } catch (e) {}
+try { $("#locatie").value = localStorage.getItem(SLEUTEL + ".locatie") || ""; } catch (e) {}
+function bewaar() { try { localStorage.setItem(SLEUTEL, JSON.stringify(data)); } catch (e) { toast("Opslaan mislukt"); } }
+const zoekItem = id => data.items.find(i => i.id === id);
+
+// ---------- hulpjes
+const nr = i => String(i).padStart(4, "0");
+const duur = s => { if (!s) return ""; s = Math.round(s); const m = Math.floor(s / 60); return m + ":" + String(s % 60).padStart(2, "0"); };
+function nu() { const d = new Date(), p = n => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; }
+function trillen(ms) { try { app ? app.vibrate(ms) : navigator.vibrate && navigator.vibrate(ms); } catch (e) {} }
+let toastTimer;
+function toast(t) { const el = $("#toast"); el.textContent = t; el.classList.add("zicht");
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove("zicht"), 2600); }
+window.__toast = toast;
+function melding(t, soort) { const el = $("#melding"); el.textContent = t; el.className = soort || ""; }
+
+// ---------- barcodes
+function geldig(c) {
+  if (!/^\d+$/.test(c) || ![8, 12, 13].includes(c.length)) return false;
+  const d = [...c].map(Number), chk = d.pop();
+  const som = d.reverse().reduce((s, x, i) => s + x * (i % 2 === 0 ? 3 : 1), 0);
+  return (10 - som % 10) % 10 === chk;
+}
+function varianten(c) { const v = new Set([c]);
+  if (c.length === 13 && c[0] === "0") v.add(c.slice(1)); if (c.length === 12) v.add("0" + c); return [...v]; }
+
+// ---------- internet (via Android, anders gewone fetch voor testen in de browser)
+const wachtend = {}; let teller = 0;
+window.__http = (id, status, body) => { const w = wachtend[id]; delete wachtend[id]; if (w) w({status, body}); };
+function haal(url) {
+  if (app) return new Promise(res => { const id = "h" + (++teller); wachtend[id] = res; app.httpGet(id, url); });
+  return fetch(url, {headers: {Accept: "application/json"}})
+    .then(async r => ({status: r.status, body: await r.text()}), () => ({status: -1, body: "netwerk"}));
+}
+async function haalJson(url) {
+  const r = await haal(url);
+  if (r.status === 404 || r.status === 400) return null;
+  if (r.status === 429) throw new Error("te veel verzoeken");
+  if (r.status < 200 || r.status >= 300) throw new Error(r.status < 0 ? "geen internet" : "fout " + r.status);
+  return JSON.parse(r.body);
+}
+let mbLaatst = 0;
+async function mb(pad, params) {
+  const wacht = 1100 - (Date.now() - mbLaatst); if (wacht > 0) await new Promise(r => setTimeout(r, wacht));
+  try { return await haalJson("https://musicbrainz.org/ws/2/" + pad + "?" + new URLSearchParams(params)); }
+  finally { mbLaatst = Date.now(); }
+}
+function soortUit(formaten) { const f = formaten.join(" ").toLowerCase();
+  if (f.includes("blu-ray")) return "Blu-ray"; if (f.includes("dvd")) return "DVD"; if (f.includes("sacd")) return "SACD";
+  if (f.includes("vinyl") || f.includes('"')) return "Vinyl"; if (f.includes("cd")) return "CD"; return "Overig"; }
+
+async function musicbrainz(code) {
+  const v = varianten(code);
+  const d = await mb("release/", {query: v.map(x => "barcode:" + x).join(" OR "), fmt: "json", limit: "10"});
+  const rels = (d && d.releases || []).filter(r => v.includes(r.barcode));
+  if (!rels.length) return null;
+  const rel = await mb("release/" + rels[0].id, {inc: "artist-credits recordings labels", fmt: "json"});
+  if (!rel) return null;
+  const media = rel.media || [], formaten = media.map(m => m.format || "");
+  const tracks = [];
+  for (const m of media) for (const t of m.tracks || [])
+    tracks.push({nr: media.length > 1 ? `${m.position}.${t.number}` : (t.number || tracks.length + 1),
+                 titel: t.title || "", sec: Math.round((t.length || 0) / 1000)});
+  const tel = {}; formaten.filter(Boolean).forEach(f => tel[f] = (tel[f] || 0) + 1);
+  const li = (rel["label-info"] || []).find(x => x.label && x.label.name);
+  return {titel: rel.title || "", artiest: (rel["artist-credit"] || []).map(c => (c.name || "") + (c.joinphrase || "")).join(""),
+          jaar: (rel.date || "").slice(0, 4), uitgever: li ? li.label.name : "", soort: soortUit(formaten),
+          formaat: Object.entries(tel).map(([f, n]) => n > 1 ? `${n}×${f}` : f).join(" + "), tracks, bron: "MusicBrainz"};
+}
+async function upcitemdb(code) {
+  let d;
+  try { d = await haalJson("https://api.upcitemdb.com/prod/trial/lookup?upc=" + code); }
+  catch (e) { if (/te veel/.test(e.message)) throw new Error("daglimiet UPCitemdb bereikt (100 per dag)"); throw e; }
+  const it = d && d.items && d.items[0]; if (!it) return null;
+  const tekst = `${it.title || ""} ${it.category || ""} ${it.description || ""}`.toLowerCase();
+  const soort = /blu-?ray/.test(tekst) ? "Blu-ray" : tekst.includes("dvd") ? "DVD" : (/(^|\W)cd(\W|$)/.test(tekst) || tekst.includes("music")) ? "CD" : "Overig";
+  const titel = (it.title || "").replace(/\s*[\(\[](?:dvd|blu-?ray|cd|widescreen|full ?screen)[^\)\]]*[\)\]]/gi, "").trim();
+  return {titel, artiest: "", jaar: "", uitgever: it.brand || "", soort, formaat: "", tracks: [], bron: "UPCitemdb"};
+}
+async function opzoeken(code) {
+  const fouten = [];
+  for (const bron of [musicbrainz, upcitemdb]) {
+    try { const r = await bron(code); if (r && r.titel) return r; }
+    catch (e) { fouten.push(e.message); }
+  }
+  if (fouten.length === 2) throw new Error(fouten.join("; "));
+  return null;
+}
+
+// ---------- wachtrij voor opzoeken
+const rij = []; let bezig = false;
+function inRij(id) { if (!rij.includes(id)) rij.push(id); verwerk(); }
+async function verwerk() {
+  if (bezig) return; bezig = true;
+  while (rij.length) {
+    const it = zoekItem(rij.shift()); if (!it) continue;
+    it.status = "zoeken"; teken();
+    try {
+      const r = await opzoeken(it.barcode);
+      if (r) { Object.assign(it, r, {status: "ok"}); melding(`${nr(it.id)}: ${it.titel}${it.artiest ? " – " + it.artiest : ""}  [${it.soort}]`, "goed"); }
+      else { Object.assign(it, {titel: `Onbekend (${it.barcode})`, soort: "Onbekend", status: "onbekend"});
+             melding(`${nr(it.id)}: niet gevonden – tik erop om zelf in te vullen.`, "fout"); }
+    } catch (e) {
+      Object.assign(it, {titel: it.titel && it.status === "ok" ? it.titel : `Onbekend (${it.barcode})`, soort: it.soort || "Onbekend", status: "fout"});
+      melding(`${nr(it.id)}: opzoeken mislukt (${e.message}). Later opnieuw via het menu.`, "fout");
+    }
+    bewaar(); teken();
+  }
+  bezig = false;
+}
+
+// ---------- toevoegen
+function toevoegen(ruw) {
+  const code = String(ruw || "").replace(/\D/g, "");
+  if (!code) return;
+  if (!geldig(code)) { trillen(400); melding(`"${code}" is geen geldige barcode – opnieuw scannen.`, "fout"); return false; }
+  const v = varianten(code), dubbel = data.items.find(i => v.includes(i.barcode));
+  if (dubbel) { trillen(400); melding(`Staat er al in: ${nr(dubbel.id)} – ${dubbel.titel}`, "fout"); return false; }
+  const loc = $("#locatie").value.trim();
+  const it = {id: data.volgende++, barcode: code, titel: "Opzoeken…", artiest: "", jaar: "", soort: "", formaat: "",
+              uitgever: "", tracks: [], locatie: loc, notities: "", bron: "", status: "zoeken", toegevoegd: nu()};
+  data.items.push(it); bewaar(); trillen(60);
+  melding(`${nr(it.id)} toegevoegd (${code}), gegevens worden opgezocht…`);
+  teken(); inRij(it.id);
+  return true;
+}
+
+// ---------- scannen
+function scan() {
+  if (!app) { toast("Scannen werkt alleen in de Android-app; typ de barcode in."); $("#handmatig").focus(); return; }
+  app.scan();
+}
+window.__scan = c => { toevoegen(c); if ($("#doorlopend").checked) setTimeout(scan, 900); };
+window.__scanCancel = () => {};
+window.__scanError = m => { melding("Scanner: " + m, "fout"); };
+$("#scanknop").onclick = scan;
+$("#handknop").onclick = () => { toevoegen($("#handmatig").value); $("#handmatig").value = ""; };
+$("#handmatig").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); $("#handknop").click(); } };
+$("#locatie").oninput = () => { try { localStorage.setItem(SLEUTEL + ".locatie", $("#locatie").value); } catch (e) {} };
+
+// ---------- lijst
+let filter = "", soortFilter = "";
+function past(it) {
+  if (soortFilter && it.soort !== soortFilter) return false;
+  if (!filter) return true;
+  const t = [it.titel, it.artiest, it.jaar, it.barcode, it.uitgever, it.locatie, it.notities, nr(it.id),
+             ...(it.tracks || []).map(x => x.titel)].join(" ").toLowerCase();
+  return filter.split(/\s+/).every(w => t.includes(w));
+}
+function teken() {
+  const items = data.items.slice().reverse().filter(past);
+  $("#teller").textContent = `${data.items.length} ${data.items.length === 1 ? "schijf" : "schijven"}` +
+    (rij.length ? ` · ${rij.length + (bezig ? 1 : 0)} opzoeken` : "");
+  $("#lijst").innerHTML = items.length ? items.map(it => `<li data-id="${it.id}">
+      <span class="nr">${nr(it.id)}</span>
+      <span class="titel">${esc(it.titel)}</span>
+      <span class="tag ${it.status === "zoeken" ? "zoeken" : esc(it.soort)}">${it.status === "zoeken" ? "zoeken…" : esc(it.soort || "?")}</span>
+      <span class="sub">${esc([it.artiest, it.jaar, it.locatie].filter(Boolean).join(" · ") || it.barcode)}</span></li>`).join("")
+    : `<div class="leeg">${data.items.length ? "Niets gevonden." : "Nog leeg. Scan je eerste hoesje."}</div>`;
+  const aanwezig = SOORTEN.filter(s => data.items.some(i => i.soort === s));
+  $("#chips").innerHTML = aanwezig.length > 1 ? ["", ...aanwezig].map(s =>
+    `<button class="chip ${s === soortFilter ? "aan" : ""}" data-s="${esc(s)}">${s ? esc(s) + " (" + data.items.filter(i => i.soort === s).length + ")" : "Alles"}</button>`).join("") : "";
+}
+$("#zoek").oninput = e => { filter = e.target.value.trim().toLowerCase(); teken(); };
+$("#chips").onclick = e => { const b = e.target.closest(".chip"); if (b) { soortFilter = b.dataset.s; teken(); } };
+$("#lijst").onclick = e => { const li = e.target.closest("li"); if (li) openDetail(+li.dataset.id); };
+
+// ---------- detail
+let open = null;
+function openDetail(id) {
+  const it = zoekItem(id); if (!it) return; open = id;
+  const v = (k, l, extra = "") => `<label class="veld">${l}<input name="${k}" value="${esc(it[k])}" ${extra}></label>`;
+  $("#detailform").innerHTML = `<h2 tabindex="-1" autofocus>${nr(it.id)} · ${esc(it.titel)}</h2>
+    ${v("titel", "Titel")}${v("artiest", "Artiest")}
+    <div class="twee">${v("jaar", "Jaar", 'inputmode="numeric"')}
+      <label class="veld">Soort<select name="soort">${[...new Set([...SOORTEN, it.soort].filter(Boolean))].map(s =>
+        `<option ${s === it.soort ? "selected" : ""}>${esc(s)}</option>`).join("")}</select></label></div>
+    <div class="twee">${v("formaat", "Formaat")}${v("uitgever", "Uitgever / studio")}</div>
+    <div class="twee">${v("locatie", "Locatie / doos")}${v("barcode", "Barcode", 'inputmode="numeric"')}</div>
+    <label class="veld">Notities<textarea name="notities" rows="2">${esc(it.notities)}</textarea></label>
+    <div class="info">Toegevoegd ${esc(it.toegevoegd)}${it.bron ? " · bron: " + esc(it.bron) : ""}</div>
+    ${(it.tracks || []).length ? `<details><summary>Tracklijst (${it.tracks.length})</summary><ol>${it.tracks.map(t =>
+        `<li>${esc(t.titel)}<span>${duur(t.sec)}</span></li>`).join("")}</ol></details>` : ""}
+    <div class="knoppen">
+      <button type="button" class="knop rood" data-d="weg">Verwijderen</button>
+      <button type="button" class="knop licht" data-d="zoek">Opnieuw opzoeken</button>
+      <button type="button" class="knop licht" data-d="sluit">Annuleren</button>
+      <button type="button" class="knop" data-d="bewaar">Opslaan</button></div>`;
+  $("#detail").showModal();
+}
+function sluitDetail() { $("#detail").close(); open = null; }
+$("#detailform").onclick = e => {
+  const b = e.target.closest("[data-d]"); if (!b) return;
+  const it = zoekItem(open); if (!it) return sluitDetail();
+  const f = new FormData($("#detailform"));
+  if (b.dataset.d === "bewaar" || b.dataset.d === "zoek") {
+    for (const k of ["titel", "artiest", "jaar", "soort", "formaat", "uitgever", "locatie", "notities"]) it[k] = String(f.get(k) || "").trim();
+    const code = String(f.get("barcode") || "").replace(/\D/g, "");
+    if (code !== it.barcode) it.barcode = code;
+    if (b.dataset.d === "bewaar" && it.status !== "zoeken") it.status = "ok";
+    bewaar();
+  }
+  if (b.dataset.d === "zoek") { if (geldig(it.barcode)) inRij(it.id); else toast("Geen geldige barcode"); }
+  if (b.dataset.d === "weg") { data.items = data.items.filter(i => i.id !== it.id); bewaar(); toast(`${nr(it.id)} verwijderd`); }
+  sluitDetail(); teken();
+};
+
+// ---------- menu, export, import
+let bevestigWissen = 0;
+$("#menuknop").onclick = () => { bevestigWissen = 0; $("#menu").showModal(); };
+$("#menu").onclick = e => {
+  if (e.target === $("#menu")) return $("#menu").close();
+  const b = e.target.closest("[data-actie]"); if (!b) return;
+  const a = b.dataset.actie;
+  if (a === "wissen") {
+    if (++bevestigWissen < 2) { b.textContent = "Tik nogmaals om ALLES te wissen"; return; }
+    data = {volgende: 1, items: []}; bewaar(); teken(); toast("Catalogus gewist");
+  }
+  if (a === "csv") bestandOpslaan(`Schijfcatalogus ${nu().slice(0, 10)}.csv`, csv());
+  if (a === "json") bestandOpslaan(`Schijfcatalogus ${nu().slice(0, 10)}.json`,
+    JSON.stringify({app: "Schijfcatalogus", versie: 1, gemaakt: nu(), items: data.items}, null, 1));
+  if (a === "import") { if (app) app.openFile(); else toast("Importeren werkt in de app"); }
+  if (a === "opnieuw") { const n = data.items.filter(i => i.status !== "ok" && geldig(i.barcode)); n.forEach(i => inRij(i.id)); toast(`${n.length} opnieuw opzoeken`); }
+  $("#menu").close();
+};
+function csv() {
+  const k = ["Nr", "Titel", "Artiest", "Jaar", "Soort", "Formaat", "Uitgever", "Barcode", "Tracks", "Locatie", "Notities", "Toegevoegd"];
+  const cel = x => { x = String(x ?? ""); return /[;"\n]/.test(x) ? '"' + x.replace(/"/g, '""') + '"' : x; };
+  return "﻿" + [k, ...data.items.map(i => [nr(i.id), i.titel, i.artiest, i.jaar, i.soort, i.formaat, i.uitgever,
+    i.barcode, (i.tracks || []).length || "", i.locatie, i.notities, i.toegevoegd])].map(r => r.map(cel).join(";")).join("\r\n");
+}
+function bestandOpslaan(naam, inhoud) {
+  if (app) { app.saveFile(naam, inhoud); return; }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([inhoud])); a.download = naam; a.click();
+}
+window.__saved = ok => toast(ok ? "Bestand opgeslagen" : "Niet opgeslagen");
+window.__opened = tekst => {
+  let lijst;
+  try { const j = JSON.parse(tekst); lijst = Array.isArray(j) ? j : j.items; } catch (e) {}
+  if (!Array.isArray(lijst)) return toast("Dit is geen geldige back-up");
+  let nieuw = 0, over = 0;
+  for (const x of lijst) {
+    const code = String(x.barcode || "").replace(/\D/g, "");
+    if (code && data.items.some(i => varianten(code).includes(i.barcode))) { over++; continue; }
+    data.items.push(Object.assign({artiest: "", jaar: "", soort: "", formaat: "", uitgever: "", tracks: [], locatie: "",
+      notities: "", bron: "", status: "ok", toegevoegd: nu()}, x, {id: data.volgende++, barcode: code}));
+    nieuw++;
+  }
+  bewaar(); teken(); toast(`${nieuw} geïmporteerd${over ? `, ${over} stonden er al in` : ""}`);
+};
+
+// ---------- terugknop
+window.__back = () => {
+  if ($("#detail").open) { sluitDetail(); return true; }
+  if ($("#menu").open) { $("#menu").close(); return true; }
+  return false;
+};
+
+teken();
+data.items.filter(i => i.status === "zoeken").forEach(i => inRij(i.id));
+}
+</script>
+</body>
+</html>
