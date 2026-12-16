@@ -2,6 +2,8 @@ package nl.schijfcatalogus.app
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.VibrationEffect
@@ -110,7 +112,7 @@ class MainActivity : AppCompatActivity() {
                 var body = ""
                 try {
                     val c = URL(adres).openConnection() as HttpURLConnection
-                    c.setRequestProperty("User-Agent", "Schijfcatalogus-Android/1.0 ( prive-gebruik )")
+                    c.setRequestProperty("User-Agent", "Schijfcatalogus/1.1 ( https://github.com/PeterCFJ/Schijfcatalogus )")
                     c.setRequestProperty("Accept", "application/json")
                     c.connectTimeout = 15000
                     c.readTimeout = 20000
@@ -131,6 +133,17 @@ class MainActivity : AppCompatActivity() {
             runOnUiThread {
                 teBewaren = inhoud
                 bewaarDocument.launch(naam)
+            }
+        }
+
+        @JavascriptInterface
+        fun openUrl(adres: String) {
+            runOnUiThread {
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(adres)))
+                } catch (e: Exception) {
+                    js("window.__toast(${JSONObject.quote("Geen browser gevonden")})")
+                }
             }
         }
 
