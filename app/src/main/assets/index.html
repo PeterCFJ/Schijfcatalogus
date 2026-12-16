@@ -93,10 +93,22 @@ ol{margin:0;padding-left:24px;font-size:14px}ol span{color:var(--zacht);margin-l
   <button data-actie="csv">Exporteren naar Excel (CSV)</button>
   <button data-actie="json">Exporteren voor de PC / back-up (JSON)</button>
   <button data-actie="import">Importeren uit back-up (JSON)</button>
-  <button data-actie="opnieuw">Onbekende schijven opnieuw opzoeken</button>
+  <button data-actie="opnieuw">Onbekende en onvolledige schijven opnieuw opzoeken</button>
+  <button data-actie="discogs">Discogs-sleutel instellen (meer resultaten)</button>
   <button data-actie="wissen" style="color:var(--rood)">Hele catalogus wissen</button>
   <div class="knoppen"><button class="knop licht" data-actie="sluit">Sluiten</button></div>
 </div></dialog>
+<dialog id="discogsdlg"><form class="blad" method="dialog">
+  <h2 tabindex="-1" autofocus>Discogs-sleutel</h2>
+  <div class="info">Discogs kent veel meer CD's en DVD's. Een sleutel is gratis:<br>
+  1. Maak een account op discogs.com.<br>
+  2. Ga naar Settings → Developers (discogs.com/settings/developers).<br>
+  3. Klik op <b>Generate new token</b> en kopieer de code.<br>
+  4. Plak hem hieronder.</div>
+  <input id="token" placeholder="Plak hier je Discogs-token" autocomplete="off" spellcheck="false">
+  <div class="knoppen"><button type="button" class="knop licht" id="tokenweg">Annuleren</button>
+  <button type="button" class="knop" id="tokenok">Opslaan</button></div>
+</form></dialog>
 <div id="toast"></div>
 
 <script>
@@ -148,8 +160,9 @@ async function haalJson(url) {
   const r = await haal(url);
   if (r.status === 404 || r.status === 400) return null;
   if (r.status === 429) throw new Error("te veel verzoeken");
-  if (r.status < 200 || r.status >= 300) throw new Error(r.status < 0 ? "geen internet" : "fout " + r.status);
-  return JSON.parse(r.body);
+  if (r.status === 401 || r.status === 403) throw new Error("geweigerd (" + r.status + ")");
+  if (r.status < 200 || r.status >= 300) throw new Error(r.status < 0 ? "geen verbinding (" + r.body + ")" : "fout " + r.status);
+  try { return JSON.parse(r.body); } catch (e) { throw new Error("onleesbaar antwoord"); }
 }
 let mbLaatst = 0;
 async function mb(pad, params) {
@@ -179,6 +192,66 @@ async function musicbrainz(code) {
           jaar: (rel.date || "").slice(0, 4), uitgever: li ? li.label.name : "", soort: soortUit(formaten),
           formaat: Object.entries(tel).map(([f, n]) => n > 1 ? `${n}×${f}` : f).join(" + "), tracks, bron: "MusicBrainz"};
 }
+// Splitst een productnaam als "Queen - Greatest Hits (CD) [1981]" of "Greatest Hits by Queen (Audio CD)"
+const TAGS = /\s*[\(\[](?:[^\)\]]*\b(?:audio ?cd|cd|2cd|dvd|blu-?ray|vinyl|lp|import|remaster(?:ed)?|deluxe|edition|widescreen|full ?screen|region|pal|ntsc|explicit|digipak|special|collector'?s?|box ?set|soundtrack|ost)\b[^\)\]]*)[\)\]]/gi;
+function splitsNaam(naam) {
+  let t = String(naam || "").replace(/\s+/g, " ").trim(), jaar = "", artiest = "";
+  const j = t.match(/[\(\[]\s*((?:19[3-9]|20[0-4])\d)\s*[\)\]]/);
+  if (j) { jaar = j[1]; t = t.replace(j[0], ""); }
+  t = t.replace(TAGS, "").replace(/\s*[-–—,:]?\s*(?:audio cd|cd|dvd|blu-?ray)\s*$/i, "").trim();
+  let m = t.match(/^(.+?)\s+[-–—]\s+(.+)$/);
+  if (m) { artiest = m[1]; t = m[2]; }
+  else if ((m = t.match(/^(.+)\s+by\s+(.+)$/i))) { t = m[1]; artiest = m[2]; }
+  else if ((m = t.match(/^(.+?)\s*\/\s*(.+)$/))) { t = m[1]; artiest = m[2]; }
+  return {titel: t.replace(/[\s,;:-]+$/, "").trim(), artiest: artiest.trim(), jaar};
+}
+const schoonDiscogsNaam = a => String(a || "").replace(/\s*\(\d+\)/g, "").replace(/\*/g, "").trim();
+
+// Vult ontbrekende artiest/jaar/tracks aan door op titel (+ artiest) te zoeken; probeert ook de omgekeerde volgorde
+async function zoekDiscogsTekst(titel, artiest) {
+  const p = {release_title: titel, type: "release", per_page: "5", token: discogsToken};
+  if (artiest) p.artist = artiest;
+  const d = await haalJson("https://api.discogs.com/database/search?" + new URLSearchParams(p));
+  const x = d && (d.results || [])[0]; if (!x) return null;
+  const i = (x.title || "").indexOf(" - ");
+  return {artiest: i > 0 ? schoonDiscogsNaam(x.title.slice(0, i)) : "", titel: i > 0 ? x.title.slice(i + 3).trim() : x.title,
+          jaar: x.year && x.year !== "0" ? String(x.year) : "", uitgever: (x.label || [])[0] || "",
+          soort: x.format ? soortUit(x.format) : "", id: null};
+}
+async function zoekMbTekst(titel, artiest) {
+  const q = `release:"${titel.replace(/"/g, "")}"` + (artiest ? ` AND artist:"${artiest.replace(/"/g, "")}"` : "");
+  const d = await mb("release/", {query: q, fmt: "json", limit: "3"});
+  const x = d && (d.releases || []).find(z => (z.score || 0) >= 90); if (!x) return null;
+  return {artiest: (x["artist-credit"] || []).map(c => (c.name || "") + (c.joinphrase || "")).join(""),
+          titel: x.title || titel, jaar: (x.date || "").slice(0, 4), uitgever: "", soort: "", id: x.id};
+}
+async function aanvullen(r) {
+  if (r.artiest && r.jaar && r.tracks.length) return r;
+  const pogingen = [[r.titel, r.artiest]];
+  if (r.artiest) pogingen.push([r.artiest, r.titel]);
+  for (const zoeker of discogsToken ? [zoekDiscogsTekst, zoekMbTekst] : [zoekMbTekst]) {
+    for (const [t, a] of pogingen) {
+      let x = null;
+      try { x = await zoeker(t, a); } catch (e) {}
+      if (!x) continue;
+      r.titel = x.titel || r.titel;
+      r.artiest = x.artiest || a || r.artiest;
+      r.jaar = r.jaar || x.jaar;
+      r.uitgever = r.uitgever || x.uitgever;
+      if (r.soort === "Overig" && x.soort) r.soort = x.soort;
+      if (x.id && !r.tracks.length) {
+        try {
+          const rel = await mb("release/" + x.id, {inc: "recordings", fmt: "json"});
+          for (const m of (rel && rel.media) || []) for (const tr of m.tracks || [])
+            r.tracks.push({nr: tr.number || r.tracks.length + 1, titel: tr.title || "", sec: Math.round((tr.length || 0) / 1000)});
+        } catch (e) {}
+      }
+      return r;
+    }
+  }
+  return r;
+}
+
 async function upcitemdb(code) {
   let d;
   try { d = await haalJson("https://api.upcitemdb.com/prod/trial/lookup?upc=" + code); }
@@ -186,17 +259,49 @@ async function upcitemdb(code) {
   const it = d && d.items && d.items[0]; if (!it) return null;
   const tekst = `${it.title || ""} ${it.category || ""} ${it.description || ""}`.toLowerCase();
   const soort = /blu-?ray/.test(tekst) ? "Blu-ray" : tekst.includes("dvd") ? "DVD" : (/(^|\W)cd(\W|$)/.test(tekst) || tekst.includes("music")) ? "CD" : "Overig";
-  const titel = (it.title || "").replace(/\s*[\(\[](?:dvd|blu-?ray|cd|widescreen|full ?screen)[^\)\]]*[\)\]]/gi, "").trim();
-  return {titel, artiest: "", jaar: "", uitgever: it.brand || "", soort, formaat: "", tracks: [], bron: "UPCitemdb"};
+  const n = splitsNaam(it.title);
+  const r = {titel: n.titel || it.title || "", artiest: n.artiest, jaar: n.jaar, uitgever: it.brand || "",
+             soort, formaat: "", tracks: [], bron: "UPCitemdb"};
+  // Bij films is "artiest" vaak geen artiest maar bijv. de regisseur/studio; alleen aanvullen bij muziek
+  return soort === "CD" || soort === "Overig" ? aanvullen(r) : r;
+}
+let discogsToken = "";
+try { discogsToken = localStorage.getItem(SLEUTEL + ".discogs") || ""; } catch (e) {}
+async function discogs(code) {
+  const zoek = async c => haalJson("https://api.discogs.com/database/search?" +
+    new URLSearchParams({barcode: c, token: discogsToken, per_page: "5"}));
+  let d = await zoek(code);
+  if ((!d || !(d.results || []).length) && code.length === 13 && code[0] === "0") d = await zoek(code.slice(1));
+  const r = d && (d.results || [])[0]; if (!r) return null;
+  let artiest = "", titel = r.title || "";
+  const i = titel.indexOf(" - "); if (i > 0) { artiest = schoonDiscogsNaam(titel.slice(0, i)); titel = titel.slice(i + 3).trim(); }
+  const formaten = r.format || [];
+  const uit = {titel, artiest, jaar: r.year && r.year !== "0" ? String(r.year) : "", uitgever: (r.label || [])[0] || "",
+               soort: soortUit(formaten), formaat: formaten.join(", "), tracks: [], bron: "Discogs"};
+  if (r.type === "release" && r.id) {
+    try {
+      const rel = await haalJson(`https://api.discogs.com/releases/${r.id}?token=${encodeURIComponent(discogsToken)}`);
+      uit.tracks = ((rel && rel.tracklist) || []).filter(t => t.type_ === "track").map((t, n) => {
+        const [m, sec] = String(t.duration || "").split(":").map(Number);
+        return {nr: t.position || n + 1, titel: t.title || "", sec: sec >= 0 ? m * 60 + sec : 0};
+      });
+      if (rel && rel.artists_sort) uit.artiest = schoonDiscogsNaam(rel.artists_sort);
+      if (rel && rel.year && !uit.jaar) uit.jaar = String(rel.year);
+    } catch (e) {}
+  }
+  return uit;
 }
 async function opzoeken(code) {
-  const fouten = [];
-  for (const bron of [musicbrainz, upcitemdb]) {
-    try { const r = await bron(code); if (r && r.titel) return r; }
-    catch (e) { fouten.push(e.message); }
+  const bronnen = [["MusicBrainz", musicbrainz]];
+  if (discogsToken) bronnen.push(["Discogs", discogs]);
+  bronnen.push(["UPCitemdb", upcitemdb]);
+  const log = []; let fouten = 0;
+  for (const [naam, bron] of bronnen) {
+    try { const r = await bron(code); if (r && r.titel) return {res: r, log: ""}; log.push(naam + ": niet gevonden"); }
+    catch (e) { fouten++; log.push(naam + ": " + e.message); }
   }
-  if (fouten.length === 2) throw new Error(fouten.join("; "));
-  return null;
+  if (!discogsToken) log.push("Discogs: geen sleutel ingesteld (menu)");
+  return {res: null, log: log.join(" · "), allesFout: fouten === bronnen.length};
 }
 
 // ---------- wachtrij voor opzoeken
@@ -208,13 +313,16 @@ async function verwerk() {
     const it = zoekItem(rij.shift()); if (!it) continue;
     it.status = "zoeken"; teken();
     try {
-      const r = await opzoeken(it.barcode);
-      if (r) { Object.assign(it, r, {status: "ok"}); melding(`${nr(it.id)}: ${it.titel}${it.artiest ? " – " + it.artiest : ""}  [${it.soort}]`, "goed"); }
-      else { Object.assign(it, {titel: `Onbekend (${it.barcode})`, soort: "Onbekend", status: "onbekend"});
-             melding(`${nr(it.id)}: niet gevonden – tik erop om zelf in te vullen.`, "fout"); }
+      const {res: r, log, allesFout} = await opzoeken(it.barcode);
+      it.zoeklog = log;
+      if (r) { Object.assign(it, r, {status: "ok"}); melding(`${nr(it.id)}: ${it.titel}${it.artiest ? " – " + it.artiest : ""}  [${it.soort}, ${it.bron}]`, "goed"); }
+      else { const handmatig = it.titel && !it.titel.startsWith("Onbekend") && it.titel !== "Opzoeken…";
+             Object.assign(it, {titel: handmatig ? it.titel : `Onbekend (${it.barcode})`, soort: it.soort || "Onbekend",
+                                status: allesFout ? "fout" : "onbekend"});
+             melding(`${nr(it.id)}: ${allesFout ? "opzoeken mislukt" : "niet gevonden"} – ${log}`, "fout"); }
     } catch (e) {
-      Object.assign(it, {titel: it.titel && it.status === "ok" ? it.titel : `Onbekend (${it.barcode})`, soort: it.soort || "Onbekend", status: "fout"});
-      melding(`${nr(it.id)}: opzoeken mislukt (${e.message}). Later opnieuw via het menu.`, "fout");
+      it.zoeklog = e.message; it.status = "fout";
+      melding(`${nr(it.id)}: opzoeken mislukt (${e.message}).`, "fout");
     }
     bewaar(); teken();
   }
@@ -290,11 +398,13 @@ function openDetail(id) {
     <div class="twee">${v("formaat", "Formaat")}${v("uitgever", "Uitgever / studio")}</div>
     <div class="twee">${v("locatie", "Locatie / doos")}${v("barcode", "Barcode", 'inputmode="numeric"')}</div>
     <label class="veld">Notities<textarea name="notities" rows="2">${esc(it.notities)}</textarea></label>
-    <div class="info">Toegevoegd ${esc(it.toegevoegd)}${it.bron ? " · bron: " + esc(it.bron) : ""}</div>
+    <div class="info">Toegevoegd ${esc(it.toegevoegd)}${it.bron ? " · bron: " + esc(it.bron) : ""}${
+      it.zoeklog && it.status !== "ok" ? "<br>Laatste zoekpoging: " + esc(it.zoeklog) : ""}</div>
     ${(it.tracks || []).length ? `<details><summary>Tracklijst (${it.tracks.length})</summary><ol>${it.tracks.map(t =>
         `<li>${esc(t.titel)}<span>${duur(t.sec)}</span></li>`).join("")}</ol></details>` : ""}
     <div class="knoppen">
       <button type="button" class="knop rood" data-d="weg">Verwijderen</button>
+      <button type="button" class="knop licht" data-d="web">Zoek op internet</button>
       <button type="button" class="knop licht" data-d="zoek">Opnieuw opzoeken</button>
       <button type="button" class="knop licht" data-d="sluit">Annuleren</button>
       <button type="button" class="knop" data-d="bewaar">Opslaan</button></div>`;
@@ -309,10 +419,15 @@ $("#detailform").onclick = e => {
     for (const k of ["titel", "artiest", "jaar", "soort", "formaat", "uitgever", "locatie", "notities"]) it[k] = String(f.get(k) || "").trim();
     const code = String(f.get("barcode") || "").replace(/\D/g, "");
     if (code !== it.barcode) it.barcode = code;
-    if (b.dataset.d === "bewaar" && it.status !== "zoeken") it.status = "ok";
+    if (b.dataset.d === "bewaar" && it.status !== "zoeken") { it.status = "ok"; it.handmatig = true; }
     bewaar();
   }
-  if (b.dataset.d === "zoek") { if (geldig(it.barcode)) inRij(it.id); else toast("Geen geldige barcode"); }
+  if (b.dataset.d === "web") {
+    const url = "https://www.google.com/search?q=" + encodeURIComponent(String(f.get("barcode") || it.barcode));
+    if (app && app.openUrl) app.openUrl(url); else window.open(url);
+    return;
+  }
+  if (b.dataset.d === "zoek") { it.handmatig = false; if (geldig(it.barcode)) inRij(it.id); else toast("Geen geldige barcode"); }
   if (b.dataset.d === "weg") { data.items = data.items.filter(i => i.id !== it.id); bewaar(); toast(`${nr(it.id)} verwijderd`); }
   sluitDetail(); teken();
 };
@@ -332,7 +447,9 @@ $("#menu").onclick = e => {
   if (a === "json") bestandOpslaan(`Schijfcatalogus ${nu().slice(0, 10)}.json`,
     JSON.stringify({app: "Schijfcatalogus", versie: 1, gemaakt: nu(), items: data.items}, null, 1));
   if (a === "import") { if (app) app.openFile(); else toast("Importeren werkt in de app"); }
-  if (a === "opnieuw") { const n = data.items.filter(i => i.status !== "ok" && geldig(i.barcode)); n.forEach(i => inRij(i.id)); toast(`${n.length} opnieuw opzoeken`); }
+  if (a === "discogs") { $("#menu").close(); $("#token").value = discogsToken; $("#discogsdlg").showModal(); return; }
+  if (a === "opnieuw") { const n = data.items.filter(i => geldig(i.barcode) && !i.handmatig &&
+      (i.status !== "ok" || !i.artiest || !i.jaar)); n.forEach(i => inRij(i.id)); toast(`${n.length} opnieuw opzoeken`); }
   $("#menu").close();
 };
 function csv() {
@@ -361,10 +478,21 @@ window.__opened = tekst => {
   bewaar(); teken(); toast(`${nieuw} geïmporteerd${over ? `, ${over} stonden er al in` : ""}`);
 };
 
+$("#tokenweg").onclick = () => $("#discogsdlg").close();
+$("#tokenok").onclick = () => {
+  discogsToken = $("#token").value.trim();
+  try { localStorage.setItem(SLEUTEL + ".discogs", discogsToken); } catch (e) {}
+  $("#discogsdlg").close();
+  toast(discogsToken ? "Discogs-sleutel opgeslagen" : "Discogs uitgeschakeld");
+  if (discogsToken) { const n = data.items.filter(i => i.status !== "ok" && geldig(i.barcode)); n.forEach(i => inRij(i.id));
+    if (n.length) toast(`Sleutel opgeslagen, ${n.length} onbekende opnieuw opzoeken`); }
+};
+
 // ---------- terugknop
 window.__back = () => {
   if ($("#detail").open) { sluitDetail(); return true; }
   if ($("#menu").open) { $("#menu").close(); return true; }
+  if ($("#discogsdlg").open) { $("#discogsdlg").close(); return true; }
   return false;
 };
 
